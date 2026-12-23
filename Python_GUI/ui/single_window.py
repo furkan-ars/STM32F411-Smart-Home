@@ -558,7 +558,16 @@ class SinglePageWindow(QMainWindow):
         self._conn_status = (status or "DISCONNECTED").upper()
         self._conn_detail = detail or ""
         port_short = str(self._conn_detail).split("/")[-1]
-        if self._conn_status == "CONNECTED":
+        if self._conn_status == "SIMULATION":
+            self._conn_pill.set_status(self._tr("Simülasyon", "Simulation"), "warning")
+            self._port_combo.clear()
+            self._port_combo.addItem("DEMO", "")
+            self._refresh_btn.setEnabled(False)
+            self._port_combo.setEnabled(False)
+            self._connect_btn.setEnabled(False)
+            btn_text = self._tr("Demo modu", "Demo mode")
+            btn_obj = "ghostBtn"
+        elif self._conn_status == "CONNECTED":
             label = f"{port_short} · {self._tr('Çevrimiçi', 'Online')}" if port_short else self._tr("Çevrimiçi", "Online")
             self._conn_pill.set_status(label, "success")
             btn_text = self._tr("Bağlantıyı kes", "Disconnect")
@@ -652,7 +661,7 @@ class SinglePageWindow(QMainWindow):
         self._cmd_feedback_lbl.setText(txt)
 
     def _update_safety_ui(self, force: bool = False) -> None:
-        is_connected = self._conn_status == "CONNECTED"
+        is_connected = self._conn_status in ("CONNECTED", "SIMULATION")
         self._stop_lock_pill.setVisible(is_connected and self._estop_active)
         state_key = (is_connected, self._estop_active, self._theme, self._lang)
         if not force and state_key == self._last_safety_state:
@@ -755,7 +764,7 @@ class SinglePageWindow(QMainWindow):
                 self.app_state.set_curtain_position(int(val))
 
     def _sync_curtain_controls(self) -> None:
-        connected = self._conn_status == "CONNECTED"
+        connected = self._conn_status in ("CONNECTED", "SIMULATION")
         can_manual = connected and (not self._estop_active)
         self._cu_mode_seg.setEnabled(can_manual)
         self._cu_slider.setEnabled(can_manual and self._curtain_mode == CurtainMode.MANUAL)
@@ -796,7 +805,7 @@ class SinglePageWindow(QMainWindow):
             self._led_pa8.set_state(pwm_lvl, pwm_txt, active=(self._last_pa8_pwm > 0))
 
     def _refresh_fan_panel(self) -> None:
-        if self._conn_status != "CONNECTED" or self._last_pa8_pwm is None:
+        if self._conn_status not in ("CONNECTED", "SIMULATION") or self._last_pa8_pwm is None:
             self._fan_status_pill.set_status(self._tr("Bağlı değil", "Disconnected"), "neutral")
             return
 
@@ -909,6 +918,8 @@ class SinglePageWindow(QMainWindow):
             hw_pwm = getattr(self.app_state, "hw_pa8_pwm", None)
             self._last_green_led = hw_g if hw_g is not None else (not bool(getattr(frame, "sensor_fault", False)))
             self._last_red_led = hw_r if hw_r is not None else bool(getattr(frame, "sensor_fault", False))
+            if self._conn_status == "SIMULATION":
+                hw_pwm = frame.pwm_duty
             self._last_pa8_pwm = hw_pwm
             self._last_exp_v = float(getattr(frame, "expected_v", 0.0))
 
