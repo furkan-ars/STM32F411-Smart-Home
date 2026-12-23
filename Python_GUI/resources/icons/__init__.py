@@ -1,0 +1,1 @@
+"""Vector icon factory package."""
