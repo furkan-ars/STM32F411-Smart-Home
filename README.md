@@ -34,6 +34,16 @@ Omit `--demo` for board operation. The interface supports Turkish and English an
 
 ## Board and protocol
 
+[Schematic PDF](hardware/schematic.pdf) · [PNG preview](hardware/schematic.png)
+
+KiCad 10 ERC returned zero errors and warnings with the project settings. This does not verify physical wiring.
+
+Open [the KiCad project](hardware/SmartHome_Final2.kicad_pro) with its adjacent schematic. Run the optional generator in a separate copy because it overwrites project files.
+
+After installing the dashboard dependencies, launch **VirtualBoard.command** or **VirtualBoard.bat** in Python_GUI to exercise the ASCII protocol against a virtual board. The worker waits for a matching reply before sending the next request. A timeout discards pending movements.
+
+The optional [legacy Tk dashboard](legacy/temperature_gui.py) requires Tk, matplotlib and pyserial. It is separate from the packaged Qt app.
+
 Open the [CubeMX configuration](STM32F411_Firmware/embedded_final.ioc) to inspect the STM32F411CEU6 pin assignments. The [firmware](STM32F411_Firmware) contains the BME280 driver, ADC acquisition, USB device stack and servo logic. Verify the pinout against your board before connecting peripherals.
 
 | Path | Responsibility |

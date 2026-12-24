@@ -422,7 +422,7 @@ class ApplicationState(QObject):
         self._hvac_state = next_state
         self._target_temp_c = 30.0
 
-        if now >= self._curtain_cmd_grace_until:
+        if msg.stopped or msg.cmd_name in ("SET", "AUTO") or now >= self._curtain_cmd_grace_until:
             self._curtain_mode = CurtainMode.AUTO if msg.curtain_auto else CurtainMode.MANUAL
 
         if msg.stopped:

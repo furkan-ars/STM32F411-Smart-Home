@@ -128,7 +128,12 @@ class SerialWorker(QThread):
         """Thread-safe ASCII command enqueue for app.c with per-command coalescing."""
         cmd_clean = str(cmd).strip().upper()
         with self._ascii_lock:
-            if coalesce:
+            if cmd_clean in ("SET", "AUTO"):
+                # Both replace the pending curtain target, never an in-flight request.
+                self._ascii_queue = deque(
+                    item for item in self._ascii_queue if item[1] not in ("SET", "AUTO")
+                )
+            elif coalesce:
                 self._ascii_queue = deque(
                     item for item in self._ascii_queue if item[1] != cmd_clean
                 )
@@ -208,16 +213,17 @@ class SerialWorker(QThread):
                     self.send_ascii_command("GET", coalesce=False)
                 last_poll_mono = now
 
-            # Transmit pending ASCII commands one by one (or small burst)
+            # The board accepts one request at a time. Wait for the matching reply or timeout.
             while not self._stop_event.is_set():
                 with self._ascii_lock:
-                    if not self._ascii_queue:
+                    if self._ascii_inflight or not self._ascii_queue:
                         break
                     seq_id, cmd_name, arg = self._ascii_queue.popleft()
                     self._ascii_inflight[seq_id] = (cmd_name, time.monotonic())
                 frame = format_ascii_command(seq_id, cmd_name, arg)
                 try:
-                    self._serial.write(frame)
+                    if self._serial.write(frame) != len(frame):
+                        raise serial.SerialException("Incomplete ASCII write")
                     self._tx_packets += 1
                 except Exception as exc:
                     self._set_state("ERROR", f"Serial write error: {exc}")
@@ -235,15 +241,17 @@ class SerialWorker(QThread):
                 msgs: list[AsciiTelemetry] = self._ascii_parser.feed(chunk)
                 rx_now = time.monotonic()
                 for msg in msgs:
-                    self._last_rx_mono = rx_now
-                    self._last_rx_str = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-                    rtt_ms = -1.0
                     with self._ascii_lock:
                         sent = self._ascii_inflight.pop(msg.req_id, None)
-                    if sent is not None:
-                        msg.cmd_name = sent[0]
-                        rtt_ms = round((rx_now - sent[1]) * 1000.0, 2)
-                        self._last_rtt_ms = rtt_ms
+                        if sent is None:
+                            continue
+                        if msg.stopped:
+                            self._ascii_queue = deque(item for item in self._ascii_queue if item[1] == "GET")
+                    self._last_rx_mono = rx_now
+                    self._last_rx_str = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+                    msg.cmd_name = sent[0]
+                    rtt_ms = round((rx_now - sent[1]) * 1000.0, 2)
+                    self._last_rtt_ms = rtt_ms
                     if self._state == "TIMEOUT":
                         self._set_state("CONNECTED", port)
                     self.ascii_received.emit(msg, rtt_ms)
@@ -255,6 +263,9 @@ class SerialWorker(QThread):
                 expired_ids = [
                     sid for sid, (_c, t0) in self._ascii_inflight.items() if (now - t0) >= timeout_s
                 ]
+                if expired_ids:
+                    self._ascii_queue.clear()
+                    last_poll_mono = 0.0
                 for sid in expired_ids:
                     self._ascii_inflight.pop(sid, None)
                     timed_out = True
